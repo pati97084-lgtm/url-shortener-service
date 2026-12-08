@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class UrlValidatorTest {
 
     private final UrlValidator validator = new UrlValidator(new ShortenerProperties(
-            "https://sho.rt", "token", 7, 60, List.of("localhost", "internal.example"), List.of("api")));
+            "https://sho.rt", "token", 7, 60, List.of("localhost", "internal.example"), List.of("api"), 395));
 
     @Test
     void acceptsHttpAndHttpsUrls() {

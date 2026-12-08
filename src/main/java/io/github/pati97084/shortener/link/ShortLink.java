@@ -1,7 +1,9 @@
 package io.github.pati97084.shortener.link;
 
 import io.github.pati97084.shortener.client.ApiClient;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -12,6 +14,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "short_links")
@@ -33,6 +38,11 @@ public class ShortLink {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "client_id", nullable = false)
     private ApiClient client;
+
+    @ElementCollection
+    @CollectionTable(name = "link_tags", joinColumns = @JoinColumn(name = "link_id"))
+    @Column(name = "tag", length = 40)
+    private Set<String> tags = new HashSet<>();
 
     @Column(nullable = false)
     private boolean active;
@@ -113,6 +123,12 @@ public class ShortLink {
         this.updatedAt = now;
     }
 
+    public void replaceTags(Collection<String> newTags, Instant now) {
+        tags.clear();
+        tags.addAll(newTags);
+        this.updatedAt = now;
+    }
+
     public boolean isOwnedBy(Long clientId) {
         return client.getId().equals(clientId);
     }
@@ -135,6 +151,10 @@ public class ShortLink {
 
     public ApiClient getClient() {
         return client;
+    }
+
+    public Set<String> getTags() {
+        return Set.copyOf(tags);
     }
 
     public boolean isActive() {

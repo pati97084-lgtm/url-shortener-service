@@ -2,29 +2,17 @@ package io.github.pati97084.shortener.link;
 
 import java.time.Instant;
 import java.util.Optional;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface ShortLinkRepository extends JpaRepository<ShortLink, Long> {
+public interface ShortLinkRepository extends JpaRepository<ShortLink, Long>, JpaSpecificationExecutor<ShortLink> {
 
     Optional<ShortLink> findByCode(String code);
 
     boolean existsByCode(String code);
-
-    Page<ShortLink> findByClientId(Long clientId, Pageable pageable);
-
-    @Query("""
-            select l from ShortLink l
-             where l.client.id = :clientId
-               and (lower(l.code) like :pattern
-                    or lower(l.targetUrl) like :pattern
-                    or lower(coalesce(l.title, '')) like :pattern)
-            """)
-    Page<ShortLink> search(@Param("clientId") Long clientId, @Param("pattern") String pattern, Pageable pageable);
 
     /**
      * Counts a click with a single conditional UPDATE so concurrent redirects can never

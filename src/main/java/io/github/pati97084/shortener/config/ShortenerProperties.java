@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param defaultRateLimitPerMinute API requests per minute for new clients
  * @param blockedHosts destination hosts that may not be shortened (subdomains included)
  * @param reservedCodes codes that would clash with application paths
+ * @param clickRetentionDays individual click records older than this are deleted nightly
  */
 @ConfigurationProperties(prefix = "shortener")
 public record ShortenerProperties(
@@ -20,7 +21,14 @@ public record ShortenerProperties(
         @DefaultValue("60") int defaultRateLimitPerMinute,
         @DefaultValue({"localhost", "127.0.0.1"}) List<String> blockedHosts,
         @DefaultValue({"api", "admin", "actuator", "swagger-ui", "v3", "error", "health", "login"})
-        List<String> reservedCodes) {
+        List<String> reservedCodes,
+        @DefaultValue("395") int clickRetentionDays) {
+
+    public ShortenerProperties {
+        if (clickRetentionDays < 1) {
+            throw new IllegalArgumentException("shortener.click-retention-days must be at least 1");
+        }
+    }
 
     public String shortUrl(String code) {
         return baseUrl.replaceAll("/+$", "") + "/" + code;

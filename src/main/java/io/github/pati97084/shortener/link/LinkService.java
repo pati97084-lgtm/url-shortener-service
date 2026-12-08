@@ -9,9 +9,12 @@ import io.github.pati97084.shortener.config.ShortenerProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +33,8 @@ public class LinkService {
 
     static final int MAX_GENERATION_ATTEMPTS = 5;
     static final int MAX_PAGE_SIZE = 100;
+    static final int MAX_TAGS = 10;
+    static final Pattern TAG_PATTERN = Pattern.compile("[a-z0-9][a-z0-9_-]{0,39}");
 
     private final ShortLinkRepository links;
     private final ApiClientRepository clients;
@@ -55,11 +60,15 @@ public class LinkService {
     public LinkResponse create(Long clientId, CreateLinkRequest request) {
         Instant now = clock.instant();
         String targetUrl = urlValidator.validate(request.url());
+        // Validate again after adding campaign parameters, which can push the URL over the length limit.
+        targetUrl = urlValidator.validate(UtmBuilder.apply(targetUrl, request.utm()));
         requireFuture(request.expiresAt(), now);
+        List<String> tags = normalizeTags(request.tags());
         String code = hasText(request.alias()) ? claimAlias(request.alias().strip()) : generateCode();
 
         ShortLink link = new ShortLink(code, targetUrl, normalizeTitle(request.title()),
                 clients.getReferenceById(clientId), request.expiresAt(), request.maxClicks(), now);
+        link.replaceTags(tags, now);
         return toResponse(links.save(link), now);
     }
 
@@ -80,13 +89,11 @@ public class LinkService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<LinkResponse> list(Long clientId, String query, int page, int size) {
+    public PageResponse<LinkResponse> list(Long clientId, String query, String tag, int page, int size) {
         Instant now = clock.instant();
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-        Page<ShortLink> result = hasText(query)
-                ? links.search(clientId, "%" + query.strip().toLowerCase(Locale.ROOT) + "%", pageable)
-                : links.findByClientId(clientId, pageable);
+        Page<ShortLink> result = links.findAll(LinkSpecifications.forClient(clientId, query, tag), pageable);
         return PageResponse.from(result, link -> toResponse(link, now));
     }
 
@@ -125,6 +132,9 @@ public class LinkService {
         if (request.active() != null) {
             link.setActive(request.active(), now);
         }
+        if (request.tags() != null) {
+            link.replaceTags(normalizeTags(request.tags()), now);
+        }
         return toResponse(link, now);
     }
 
@@ -138,6 +148,28 @@ public class LinkService {
         return links.findByCode(code)
                 .filter(link -> link.isOwnedBy(clientId))
                 .orElseThrow(() -> new NotFoundException("Short link", code));
+    }
+
+    static List<String> normalizeTags(Collection<String> tags) {
+        if (tags == null) {
+            return List.of();
+        }
+        TreeSet<String> normalized = new TreeSet<>();
+        for (String tag : tags) {
+            if (tag == null || tag.isBlank()) {
+                continue;
+            }
+            String value = tag.strip().toLowerCase(Locale.ROOT);
+            if (!TAG_PATTERN.matcher(value).matches()) {
+                throw new BusinessRuleException("Invalid tag '" + tag.strip()
+                        + "': use up to 40 letters, digits, '-' or '_'");
+            }
+            normalized.add(value);
+        }
+        if (normalized.size() > MAX_TAGS) {
+            throw new BusinessRuleException("A link can have at most " + MAX_TAGS + " tags");
+        }
+        return List.copyOf(normalized);
     }
 
     private String claimAlias(String alias) {
@@ -188,6 +220,7 @@ public class LinkService {
                 properties.shortUrl(link.getCode()),
                 link.getTargetUrl(),
                 link.getTitle(),
+                link.getTags().stream().sorted().toList(),
                 link.statusAt(now),
                 link.isActive(),
                 link.getExpiresAt(),
