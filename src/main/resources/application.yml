@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: url-shortener-service
+  datasource:
+    url: jdbc:h2:mem:shortener;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+shortener:
+  base-url: http://localhost:8080
+  admin-token: ${ADMIN_TOKEN:local-admin-token}
+  code-length: 7
+  default-rate-limit-per-minute: 60
+  blocked-hosts:
+    - localhost
+    - 127.0.0.1
